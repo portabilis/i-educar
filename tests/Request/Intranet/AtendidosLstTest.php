@@ -38,6 +38,13 @@ test('mostra o nome social com o nome de registro abaixo', function () {
         ->assertDontSee('Registro Beta<br>', false);
 });
 
+test('escapa o nome social e mantém a formatação do nome de registro', function () {
+    $alfa = ($this->person)('Registro Alfa', ['nome_social' => 'Nina <b>Alfa</b>']);
+
+    ($this->list)(['nm_pessoa' => 'Registro Alfa'])
+        ->assertSee(($this->detail)($alfa) . "'>Nina &lt;b&gt;Alfa&lt;/b&gt;<br> <i>Nome de registro: </i>Registro Alfa</a>", false);
+});
+
 test('filtra pelo nome sem acento e pelo CPF com máscara', function (array $query) {
     $alfa = ($this->person)('Registro Álfa', ['cpf' => '12345678909']);
     $beta = ($this->person)('Registro Beta', ['cpf' => '98765432100']);
