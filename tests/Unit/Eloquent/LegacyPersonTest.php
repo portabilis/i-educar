@@ -7,7 +7,9 @@ use App\Models\LegacyIndividual;
 use App\Models\LegacyPerson;
 use App\Models\LegacyPhone;
 use Database\Factories\DocumentAbsenceReasonFactory;
+use Database\Factories\EmployeeFactory;
 use Database\Factories\LegacyIndividualFactory;
+use Database\Factories\LegacyStudentFactory;
 use Tests\EloquentModelTestCase;
 
 uses(EloquentModelTestCase::class);
@@ -116,4 +118,49 @@ test('where absence reason accepts inactive reason', function () {
         [$people['zero_with_inactive_reason']],
         ($this->queryPeople)($people)->whereAbsenceReason($reasonId)->pluck('idpes')->all()
     );
+});
+
+test('filter by each link type and multiple links', function () {
+    $student = LegacyIndividualFactory::new()->create()->person;
+    $employee = LegacyIndividualFactory::new()->create()->person;
+    $mother = LegacyIndividualFactory::new()->create()->person;
+    $father = LegacyIndividualFactory::new()->create()->person;
+    $responsible = LegacyIndividualFactory::new()->create()->person;
+    $multiple = LegacyIndividualFactory::new()->create()->person;
+    $unlinked = LegacyIndividualFactory::new()->create()->person;
+    $inactiveStudent = LegacyIndividualFactory::new()->create()->person;
+    $inactiveEmployee = LegacyIndividualFactory::new()->create()->person;
+
+    LegacyStudentFactory::new()->create(['ref_idpes' => $student->getKey()]);
+    LegacyStudentFactory::new()->create(['ref_idpes' => $multiple->getKey()]);
+    EmployeeFactory::new()->create(['id' => $employee->getKey()]);
+    EmployeeFactory::new()->create(['id' => $multiple->getKey()]);
+    LegacyStudentFactory::new()->inactive()->create(['ref_idpes' => $inactiveStudent->getKey()]);
+    $inactiveEmployeeRecord = EmployeeFactory::new()->create(['id' => $inactiveEmployee->getKey()]);
+    $inactiveEmployeeRecord->ativo = 0;
+    $inactiveEmployeeRecord->save();
+    LegacyIndividualFactory::new()->create(['idpes_mae' => $mother->getKey()]);
+    LegacyIndividualFactory::new()->create(['idpes_pai' => $father->getKey()]);
+    LegacyIndividualFactory::new()->create(['idpes_responsavel' => $responsible->getKey()]);
+
+    $ids = array_map(fn ($person) => $person->getKey(), [
+        $student, $employee, $mother, $father, $responsible, $multiple,
+        $unlinked, $inactiveStudent, $inactiveEmployee,
+    ]);
+
+    foreach ([
+        'student' => [$student, $multiple],
+        'employee' => [$employee, $multiple],
+        'mother' => [$mother],
+        'father' => [$father],
+        'responsible' => [$responsible],
+    ] as $linkType => $expected) {
+        $actual = LegacyPerson::query()->whereKey($ids)->filter(['link_type' => $linkType])->pluck('idpes')->all();
+
+        expect($actual)->toEqualCanonicalizing(array_map(fn ($person) => $person->getKey(), $expected));
+    }
+
+    foreach ([null, '', 'all', 'todos'] as $linkType) {
+        expect(LegacyPerson::query()->whereKey($ids)->whereLinkType($linkType)->count())->toBe(9);
+    }
 });

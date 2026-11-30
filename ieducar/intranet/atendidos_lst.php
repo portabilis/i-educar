@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\DocumentAbsenceReason;
+use App\Models\Enums\PersonLinkType;
 use App\Models\LegacyPerson;
 use App\Services\IndividualCpfStateService;
 
@@ -12,6 +13,7 @@ return new class extends clsListagem
 
         $par_nome = str_replace(['[', ']', '{', '}', '(', ')', '\\', '/'], '', $this->getQueryString(name: 'nm_pessoa')) ?: false;
         $par_id_federal = idFederal2Int(str: $this->getQueryString(name: 'id_federal')) ?: false;
+        $par_link_type = $this->getQueryString(name: 'link_type');
         $par_situacao_cpf = (string) $this->getQueryString(name: 'situacao_cpf');
         $par_motivo_ausencia_cpf = (new IndividualCpfStateService)->reasonId($this->getQueryString(name: 'motivo_ausencia_cpf'));
 
@@ -47,6 +49,14 @@ return new class extends clsListagem
         );
 
         $this->campoLista(
+            nome: 'link_type',
+            campo: 'Vínculo',
+            valor: ['' => 'Todos'] + PersonLinkType::getDescriptiveValues()->all(),
+            default: $par_link_type,
+            obrigatorio: false
+        );
+
+        $this->campoLista(
             nome: 'situacao_cpf',
             campo: 'Situação do CPF',
             valor: $situacoesCpf,
@@ -74,6 +84,7 @@ return new class extends clsListagem
         $lista = LegacyPerson::query()->filter([
             'name' => $par_nome,
             'cpf' => is_numeric($par_id_federal) ? $par_id_federal : null,
+            'link_type' => $par_link_type,
             'cpf_situation' => $par_situacao_cpf,
             'absence_reason' => $par_situacao_cpf === 'justified_absence' ? $par_motivo_ausencia_cpf : null,
         ])->select([
