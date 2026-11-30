@@ -3285,7 +3285,6 @@ function canShowParentsFields() {
       cor_raca: cor_raca,
       zona_localizacao_censo: zona_localizacao_censo,
       localizacao_diferenciada: localizacao_diferenciada,
-      nome_social: nome_social,
       pais_residencia: pais_residencia,
       observacao_aluno: $j("#observacao").val(),
       povo_indigena_educacenso_id: povo_indigena_educacenso_id
@@ -3295,6 +3294,10 @@ function canShowParentsFields() {
       data.possui_cpf = possui_cpf;
       data.document_absence_reason_id = document_absence_reason_id;
       data.document_absence_observation = document_absence_observation;
+    }
+
+    if (nome_social !== null && nome_social !== undefined) {
+      data.nome_social = nome_social;
     }
 
     var options = {
