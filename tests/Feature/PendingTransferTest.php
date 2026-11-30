@@ -3,18 +3,17 @@
 use App\Events\NotificationEvent;
 use App\Events\TransferEvent;
 use App\Listeners\TransferNotificationListener;
+use App\Models\LegacySchoolAcademicYear;
 use App\Models\LegacyTransferRequest;
 use App\Models\Notification;
 use App\Process;
 use App\Services\PendingTransferService;
-use Database\Factories\LegacyEnrollmentFactory;
 use Database\Factories\LegacyGeneralConfigurationFactory;
 use Database\Factories\LegacyInstitutionFactory;
 use Database\Factories\LegacyMenuUserTypeFactory;
 use Database\Factories\LegacyRegistrationFactory;
-use Database\Factories\LegacySchoolClassFactory;
+use Database\Factories\LegacySchoolAcademicYearFactory;
 use Database\Factories\LegacySchoolFactory;
-use Database\Factories\LegacySchoolGradeFactory;
 use Database\Factories\LegacyTransferRequestFactory;
 use Database\Factories\LegacyUserFactory;
 use Database\Factories\MenuFactory;
@@ -32,6 +31,12 @@ beforeEach(function () {
         'active_on_ieducar' => true,
     ]);
     $this->destination = LegacySchoolFactory::new()->create(['ref_cod_instituicao' => $this->user->ref_cod_instituicao]);
+    LegacySchoolAcademicYearFactory::new()->create([
+        'ref_cod_escola' => $this->destination,
+        'ano' => now()->year,
+        'andamento' => LegacySchoolAcademicYear::IN_PROGRESS,
+        'ativo' => 1,
+    ]);
     $this->registration = LegacyRegistrationFactory::new()->create([
         'ref_ref_cod_escola' => LegacySchoolFactory::new()->create(['ref_cod_instituicao' => $this->user->ref_cod_instituicao]),
         'aprovado' => App_Model_MatriculaSituacao::TRANSFERIDO,
@@ -111,7 +116,7 @@ test('confirma a ciência e encaminha à matrícula sem efetivar o recebimento d
     $this->get($response->headers->get('Location'))->assertOk();
 });
 
-test('notifica a escola de destino usando o evento de transferência existente', function () {
+test('notifica a escola de destino mesmo quando a matrícula não tem turma enturmada', function () {
     Event::fake([NotificationEvent::class]);
     $receiver = LegacyUserFactory::new()->school()->withSchool($this->destination)->create([
         'ref_cod_instituicao' => $this->user->ref_cod_instituicao,
@@ -125,20 +130,6 @@ test('notifica a escola de destino usando o evento de transferência existente',
             'cadastra' => 1,
         ]);
     }
-    LegacySchoolGradeFactory::new()->create([
-        'ref_cod_escola' => $this->registration->ref_ref_cod_escola,
-        'ref_cod_serie' => $this->registration->ref_ref_cod_serie,
-    ]);
-    $schoolClass = LegacySchoolClassFactory::new()->create([
-        'ref_ref_cod_escola' => $this->registration->ref_ref_cod_escola,
-        'ref_ref_cod_serie' => $this->registration->ref_ref_cod_serie,
-        'ref_cod_curso' => $this->registration->ref_cod_curso,
-    ]);
-    LegacyEnrollmentFactory::new()->create([
-        'ref_cod_matricula' => $this->registration,
-        'ref_cod_turma' => $schoolClass,
-    ]);
-
     $institutional = LegacyUserFactory::new()->institutional()->withSchool($this->destination)
         ->withAccess(Process::NOTIFY_TRANSFER)->withAccess(Process::REGISTRATIONS)
         ->create(['ref_cod_instituicao' => $this->user->ref_cod_instituicao]);
@@ -156,6 +147,8 @@ test('notifica a escola de destino usando o evento de transferência existente',
     expect($notification)->not->toBeNull()
         ->and($notification->link)->toBe('/intranet/educar_index.php')
         ->and($notification->text)->toContain('aguardando recebimento');
+    expect(Notification::where('user_id', $this->user->getKey())->first()->text)
+        ->toContain('sem turma enturmada');
     Event::assertDispatched(NotificationEvent::class);
     foreach ([$this->user, $institutional, $bothSchools] as $originRecipient) {
         expect(Notification::where('user_id', $originRecipient->getKey())->count())->toBe(1)
@@ -212,6 +205,14 @@ test('não inclui no alerta nem confirma transferências de outros anos letivos'
     expect($this->transfer->fresh()->data_recebimento)->toBeNull();
 })->with([-1, 1]);
 
+test('mantém transferências do ano letivo em andamento após a virada do ano civil', function () {
+    $this->travelTo(now()->addYear()->startOfYear()->addDays(14));
+
+    $this->getJson(route('transfers.pending.index'))->assertOk()
+        ->assertJsonPath('total', 1)
+        ->assertJsonPath('transfers.0.id', $this->transfer->getKey());
+});
+
 test('identifica novas pendências mesmo quando estão fora da página exibida', function () {
     LegacyTransferRequestFactory::new()->count(20)->create([
         'ref_cod_matricula_saida' => $this->registration,
@@ -229,7 +230,10 @@ test('identifica novas pendências mesmo quando estão fora da página exibida',
 });
 
 test('carrega o modal apenas no painel inicial e preserva o cadastro de matrícula', function () {
-    $this->get('/intranet/educar_index.php')->assertOk()->assertSee('id="pending-transfers"', false);
+    $this->get('/intranet/educar_index.php')->assertOk()
+        ->assertSee('id="pending-transfers"', false)
+        ->assertSee(Asset::get('/intranet/styles/pending-transfers.css'), false)
+        ->assertSee(Asset::get('/vendor/legacy/Cadastro/Assets/Javascripts/TransferenciasPendentes.js'), false);
 
     $response = $this->post(route('transfers.pending.confirm', $this->transfer->getKey()))->assertRedirect();
     $this->get($response->headers->get('Location'))->assertOk()

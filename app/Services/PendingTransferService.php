@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Builders\LegacyTransferRequestBuilder;
 use App\Models\LegacyInstitution;
+use App\Models\LegacySchoolAcademicYear;
 use App\Models\LegacyTransferRequest;
 use App\User;
 use App_Model_MatriculaSituacao;
@@ -27,8 +28,14 @@ class PendingTransferService
             ->unattended()
             ->whereHas('oldRegistration', fn ($query) => $query
                 ->where('aprovado', App_Model_MatriculaSituacao::TRANSFERIDO)
-                ->whereYearEq(now()->year)
-                ->whereInstitution($institutionId))
+                ->whereInstitution($institutionId)
+                ->whereExists(fn ($query) => $query
+                    ->selectRaw('1')
+                    ->from('pmieducar.escola_ano_letivo as destination_academic_year')
+                    ->whereColumn('destination_academic_year.ref_cod_escola', 'pmieducar.transferencia_solicitacao.ref_cod_escola_destino')
+                    ->whereColumn('destination_academic_year.ano', 'pmieducar.matricula.ano')
+                    ->where('destination_academic_year.andamento', LegacySchoolAcademicYear::IN_PROGRESS)
+                    ->where('destination_academic_year.ativo', 1)))
             ->whereHas('destinationSchool', function ($query) use ($user, $institutionId) {
                 $query->where('ativo', 1)
                     ->where('ref_cod_instituicao', $institutionId);

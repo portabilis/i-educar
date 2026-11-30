@@ -85,6 +85,13 @@
     <script src='{{ Asset::get('/intranet/scripts/jquery/jquery-ui.min-1.9.2/js/jquery-ui-1.9.2.custom.min.js') }}'></script>
     <script src='{{ Asset::get('/intranet/scripts/summernote/summernote-lite.js') }}'></script>
     <script src='{{ Asset::get('/intranet/scripts/summernote/summernote-pt-BR.js') }}'></script>
+    @if(request()->is('intranet/educar_index.php', 'intranet/index.php'))
+        @can('view', \App\Process::NOTIFY_TRANSFER)
+            @can('modify', \App\Process::REGISTRATIONS)
+                <link rel="stylesheet" href="{{ Asset::get('/intranet/styles/pending-transfers.css') }}">
+            @endcan
+        @endcan
+    @endif
 </head>
 <body>
 

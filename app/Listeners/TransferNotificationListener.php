@@ -40,7 +40,7 @@ class TransferNotificationListener
             $registration->student->person->name,
             $registration->school->name,
             $registration->grade->name,
-            $registration->lastEnrollment->schoolClass->name,
+            $registration->lastEnrollment?->schoolClass?->name ?? 'sem turma enturmada',
             $registration->ano
         );
 
