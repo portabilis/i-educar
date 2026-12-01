@@ -32,6 +32,7 @@ beforeEach(function () {
         'ref_cod_curso' => $this->scenario->course->getKey(),
         'ref_cod_serie' => $this->scenario->grade->getKey(),
         'ref_cod_turma' => $this->target->getKey(),
+        'data_matricula' => '10/02/2030',
     ]);
 
     $this->enrolledInTarget = fn () => LegacyEnrollment::query()->where('ref_cod_turma', $this->target->getKey())->count();
@@ -65,13 +66,33 @@ test('matricula e enturma na turma de destino os alunos da turma de origem', fun
         ->aprovado->toBe(App_Model_MatriculaSituacao::EM_ANDAMENTO)
         ->ativo->toBe(1)
         ->ultima_matricula->toBe(1)
-        ->ref_usuario_cad->toBe($this->user->getKey());
+        ->ref_usuario_cad->toBe($this->user->getKey())
+        ->and($registration->data_matricula->format('Y-m-d'))->toBe('2030-02-10');
 
-    expect(LegacyEnrollment::query()->where('ref_cod_matricula', $registration->getKey())->sole())
+    $enrollment = LegacyEnrollment::query()->where('ref_cod_matricula', $registration->getKey())->sole();
+
+    expect($enrollment)
         ->ref_cod_turma->toBe($this->target->getKey())
         ->sequencial->toBe(1)
-        ->ativo->toBe(1);
+        ->ativo->toBe(1)
+        ->and($enrollment->data_enturmacao->format('Y-m-d'))->toBe('2030-02-10');
 });
+
+test('recusa a cópia sem uma data da matrícula válida, sem gravar nada', function (string $date, string $message) {
+    $registrations = LegacyRegistration::query()->count();
+
+    $this->post($this->url, ($this->payload)(['data_matricula' => $date]))->assertOk()->assertSee($message);
+
+    expect(($this->enrolledInTarget)())->toBe(0)
+        ->and(LegacyRegistration::query()->count())->toBe($registrations);
+})->with([
+    'vazia' => ['', 'O campo Data da Matrícula é obrigatório.'],
+    'só espaços' => ['   ', 'O campo Data da Matrícula é obrigatório.'],
+    'texto' => ['abc', 'Informe uma data da matrícula válida.'],
+    'dia inexistente' => ['31/02/2030', 'Informe uma data da matrícula válida.'],
+    'formato do banco' => ['2030-02-10', 'Informe uma data da matrícula válida.'],
+    'com SQL' => ["10/02/2030'); --", 'Informe uma data da matrícula válida.'],
+]);
 
 test('recusa quando a turma de destino não tem vagas para todos', function () {
     $this->target->update(['max_aluno' => 1]);

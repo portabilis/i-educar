@@ -200,8 +200,16 @@ return new class extends clsCadastro
                     return false;
                 }
 
+                $dataMatricula.removeClass("error");
+
                 return formUtils.submit();
             };
+
+            $j(document).on("input change", "#data_matricula", function () {
+                if ($j.trim(this.value)) {
+                    $j(this).removeClass("error");
+                }
+            });
         ');
 
         $this->acao_enviar = 'submitMatricula()';
@@ -260,10 +268,8 @@ return new class extends clsCadastro
         // @codeCoverageIgnoreEnd
     }
 
-    private function addMatricula($escola, $curso, $serie, $aluno, $ano)
+    private function addMatricula($escola, $curso, $serie, $aluno, $ano, $dataMatricula)
     {
-        $datahora = date(format: 'Y-m-d H:i:s');
-
         $obj = new clsPmieducarMatricula(
             ref_ref_cod_escola: $escola,
             ref_ref_cod_serie: $serie,
@@ -275,15 +281,14 @@ return new class extends clsCadastro
             ultima_matricula: 1,
             ref_cod_curso: $curso,
             semestre: 1,
-            data_matricula: $datahora
+            data_matricula: $dataMatricula
         );
 
         return $obj->cadastra();
     }
 
-    private function addEnturmacao($matricula, $turma, $sequencial, $ativo)
+    private function addEnturmacao($matricula, $turma, $sequencial, $ativo, $data)
     {
-        $data = date(format: 'Y-m-d');
         $datahora = date(format: 'Y-m-d H:i:s');
         $usuario = $this->pessoa_logada;
 
@@ -300,6 +305,23 @@ return new class extends clsCadastro
 
     public function Enturmar()
     {
+        if (blank(value: trim(string: (string) $this->data_matricula))) {
+            $this->mensagem = 'O campo Data da Matrícula é obrigatório.';
+
+            return false;
+        }
+
+        // A data vai para o SQL de addEnturmacao(), então só segue se for uma data dd/mm/aaaa válida.
+        $dataMatricula = DateTime::createFromFormat(format: '!d/m/Y', datetime: $this->data_matricula);
+
+        if (!$dataMatricula || $dataMatricula->format(format: 'd/m/Y') !== $this->data_matricula) {
+            $this->mensagem = 'Informe uma data da matrícula válida.';
+
+            return false;
+        }
+
+        $dataMatricula = $dataMatricula->format(format: 'Y-m-d');
+
         try {
             $enturmacoesNaTurmaDestino = $this->getEnturmacoesNaTurma(turma: $this->ref_cod_turma);
             $enturmacoesParaCopiar = $this->getEnturmacoesNaTurma(turma: $this->ref_cod_turma_copiar_enturmacoes);
@@ -338,10 +360,11 @@ return new class extends clsCadastro
                 curso: $this->ref_cod_curso,
                 serie: $this->ref_cod_serie,
                 aluno: $dadosDaMatricula['ref_cod_aluno'],
-                ano: $this->ano
+                ano: $this->ano,
+                dataMatricula: $dataMatricula
             );
 
-            $this->addEnturmacao(matricula: $matricula, turma: $this->ref_cod_turma, sequencial: $enturmar['sequencial'], ativo: $enturmar['ativo']);
+            $this->addEnturmacao(matricula: $matricula, turma: $this->ref_cod_turma, sequencial: $enturmar['sequencial'], ativo: $enturmar['ativo'], data: $dataMatricula);
         }
 
         if (!is_null(value: $mensagemErro)) {

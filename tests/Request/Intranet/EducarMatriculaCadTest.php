@@ -64,6 +64,17 @@ test('mantém a data informada quando a matrícula é recusada', function () {
     expect(LegacyFields::from($response->getContent())['data_matricula'])->toBe('15/02/2030');
 });
 
+// Esta recusa acontece depois de a tela converter a data para o formato do
+// banco; o campo precisa voltar em dd/mm/aaaa mesmo assim.
+test('mantém a data em dd/mm/aaaa quando a recusa vem depois da conversão da data', function () {
+    $response = $this->post($this->url, ($this->payload)(['data_matricula' => '15/01/2030']))
+        ->assertOk()
+        ->assertSee('A data de matrícula precisa ser igual ou maior que a data de início do ano letivo');
+
+    expect(LegacyFields::from($response->getContent())['data_matricula'])->toBe('15/01/2030')
+        ->and(($this->registrations)())->toBeEmpty();
+});
+
 test('não oferece a matrícula de dependência quando a configuração a desliga', function () {
     Setting::query()->updateOrCreate(['key' => 'legacy.app.matricula.dependencia'], ['value' => '0']);
 
