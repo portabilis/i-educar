@@ -2,6 +2,7 @@
 
 use App\Models\LegacyInstitution;
 use App\Models\LegacyRace;
+use App\Services\StudentSchoolAccessService;
 use App\Services\UrlPresigner;
 use App\User;
 use iEducar\Modules\Addressing\LegacyAddressingFields;
@@ -309,11 +310,17 @@ class AlunoController extends Portabilis_Controller_Page_EditController
             $this->inputsHelper()->hidden('justificativa_falta_documentacao_obrigatorio');
         }
 
-        $cod_aluno = $_GET['id'];
+        $cod_aluno = $_GET['id'] ?? null;
 
-        if ($cod_aluno or $_GET['person']) {
-            if ($_GET['person']) {
-                $this->cod_pessoa_fj = $_GET['person'];
+        if ($cod_aluno && !app(StudentSchoolAccessService::class)->canEdit(Auth::user(), (int) $cod_aluno)) {
+            $this->simpleRedirect('/intranet/educar_aluno_det.php?cod_aluno=' . (int) $cod_aluno);
+        }
+
+        $person = $_GET['person'] ?? null;
+
+        if ($cod_aluno || $person) {
+            if ($person) {
+                $this->cod_pessoa_fj = $person;
                 $this->inputsHelper()->hidden('person', ['value' => $this->cod_pessoa_fj]);
             } else {
                 $db = new clsBanco;

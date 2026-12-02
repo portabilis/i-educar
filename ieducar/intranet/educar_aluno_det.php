@@ -11,10 +11,12 @@ use App\Models\PersonHasPlace;
 use App\Models\Religion;
 use App\Models\TransportationProvider;
 use App\Models\UniformDistribution;
+use App\Services\StudentSchoolAccessService;
 use App\Services\UrlPresigner;
 use iEducar\Modules\Educacenso\Model\Nacionalidade;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Session;
 use Illuminate\Support\Facades\URL;
 
@@ -279,6 +281,19 @@ return new class extends clsDetalhe
 
         if ($registro['cod_aluno']) {
             $this->addDetalhe(detalhe: [_cl(key: 'aluno.detalhe.codigo_aluno'), $registro['cod_aluno']]);
+        }
+
+        $studentAccess = app(StudentSchoolAccessService::class);
+        $ongoingRegistration = $studentAccess->ongoingRegistration((int) $registro['cod_aluno']);
+
+        if ($ongoingRegistration && !$studentAccess->canEdit(Auth::user(), (int) $registro['cod_aluno'])) {
+            $this->addDetalhe(detalhe: [
+                'Cadastro protegido',
+                sprintf(
+                    'Aluno cursando na escola %s. Somente usuários vinculados a essa escola podem editar.',
+                    $ongoingRegistration->school?->name ?? $ongoingRegistration->ref_ref_cod_escola
+                ),
+            ]);
         }
 
         // código inep
@@ -638,12 +653,15 @@ return new class extends clsDetalhe
 
         if ($this->obj_permissao->permissao_cadastra(int_processo_ap: 578, int_idpes_usuario: $this->pessoa_logada, int_soma_nivel_acesso: 7)) {
             $bloquearCadastroAluno = dbBool(val: $configuracoes['bloquear_cadastro_aluno']);
+            $canEditStudent = $studentAccess->canEdit(Auth::user(), (int) $registro['cod_aluno']);
 
             if ($bloquearCadastroAluno == false) {
                 $this->url_novo = '/module/Cadastro/aluno';
             }
 
-            $this->url_editar = '/module/Cadastro/aluno?id=' . $registro['cod_aluno'];
+            if ($canEditStudent) {
+                $this->url_editar = '/module/Cadastro/aluno?id=' . $registro['cod_aluno'];
+            }
 
             if ($this->permissaoNovaMatricula()) {
                 $this->array_botao[] = 'Nova matrícula';
