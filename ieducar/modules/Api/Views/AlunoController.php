@@ -13,6 +13,7 @@ use App\Models\LegacyStudentProject;
 use App\Models\LogUnification;
 use App\Models\SchoolInep;
 use App\Models\TransportationProvider;
+use App\Services\StudentSchoolAccessService;
 use App\User;
 use iEducar\Modules\Educacenso\Model\Deficiencias;
 use iEducar\Modules\Educacenso\Model\Nacionalidade;
@@ -217,7 +218,27 @@ class AlunoController extends ApiCoreController
 
     protected function canPut()
     {
-        return parent::canPut() && $this->commonValidate();
+        if (!parent::canPut() || !$this->commonValidate()) {
+            return false;
+        }
+
+        /** @var User $user */
+        $user = Auth::user();
+        $studentId = (int) $this->getRequest()->id;
+
+        if (app(StudentSchoolAccessService::class)->canEdit($user, $studentId)) {
+            return true;
+        }
+
+        $registration = app(StudentSchoolAccessService::class)->ongoingRegistration($studentId);
+        $schoolName = $registration?->school?->name ?? 'outra escola';
+
+        $this->messenger->append(
+            "Este aluno está cursando na escola '{$schoolName}' e somente usuários vinculados a ela podem editar o cadastro.",
+            'error'
+        );
+
+        return false;
     }
 
     protected function commonValidate(): bool
@@ -1713,11 +1734,15 @@ class AlunoController extends ApiCoreController
         $id = $this->getRequest()->id;
         $pessoaId = $this->getRequest()->pessoa_id;
 
+        if (!$this->canPut()) {
+            return ['id' => $id];
+        }
+
         if (!$this->saveParents()) {
             return [];
         }
 
-        if ($this->canPut() && $this->createOrUpdateAluno($id)) {
+        if ($this->createOrUpdateAluno($id)) {
             $this->updateBeneficios($id);
             $this->updateResponsavel();
             $this->saveSus($pessoaId);
