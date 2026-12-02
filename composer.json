@@ -46,7 +46,7 @@
         "psr/simple-cache": "^3.0",
         "socialiteproviders/laravelpassport": "^4.3",
         "staudenmeir/laravel-adjacency-list": "^1.0",
-        "symfony/http-client": "^6.0",
+        "symfony/http-client": "^8.2",
         "symfony/mailgun-mailer": "^6.0"
     },
     "require-dev": {
