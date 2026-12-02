@@ -171,6 +171,7 @@ return new class extends clsCadastro
         $this->inputsHelper()->date(attrName: 'data_matricula', inputOptions: [
             'label' => 'Data da matrícula',
             'placeholder' => 'dd/mm/aaaa',
+            'size' => 10,
             'value' => $this->data_matricula,
             'required' => true,
             'label_hint' => '<br><small class="text-muted">Informe a data real de ingresso conforme a documentação do aluno.</small>',
@@ -305,22 +306,17 @@ return new class extends clsCadastro
 
     public function Enturmar()
     {
-        if (blank(value: trim(string: (string) $this->data_matricula))) {
-            $this->mensagem = 'O campo Data da Matrícula é obrigatório.';
+        if (!$this->validaFormatoDataMatricula()) {
+            return false;
+        }
+
+        if (!$this->validaPeriodoDeMatriculasPelaDataFechamento()) {
+            $this->mensagem = 'Não é possível matricular alunos após a data de fechamento.';
 
             return false;
         }
 
-        // A data vai para o SQL de addEnturmacao(), então só segue se for uma data dd/mm/aaaa válida.
-        $dataMatricula = DateTime::createFromFormat(format: '!d/m/Y', datetime: $this->data_matricula);
-
-        if (!$dataMatricula || $dataMatricula->format(format: 'd/m/Y') !== $this->data_matricula) {
-            $this->mensagem = 'Informe uma data da matrícula válida.';
-
-            return false;
-        }
-
-        $dataMatricula = $dataMatricula->format(format: 'Y-m-d');
+        $dataMatricula = Portabilis_Date_Utils::brToPgSQL(date: $this->data_matricula);
 
         try {
             $enturmacoesNaTurmaDestino = $this->getEnturmacoesNaTurma(turma: $this->ref_cod_turma);
@@ -345,33 +341,41 @@ return new class extends clsCadastro
             return false;
         }
 
-        $mensagemErro = null;
+        // Confere todos os alunos antes de gravar, para a cópia não ficar pela metade.
         $validarCamposEducacenso = $this->validarCamposObrigatoriosCenso();
+        $alunos = [];
 
         foreach ($enturmacoesParaCopiar as $enturmar) {
-            $dadosDaMatricula = $this->getMatricula(matricula: $enturmar['ref_cod_matricula']);
+            $aluno = $this->getMatricula(matricula: $enturmar['ref_cod_matricula'])['ref_cod_aluno'];
 
-            if ($validarCamposEducacenso && !$this->availableTimeService()->isAvailable(studentId: $dadosDaMatricula['ref_cod_aluno'], schoolClassId: $this->ref_cod_turma)) {
-                $mensagemErro = 'O aluno já está matriculado em uma turma com esse horário.';
+            if (!$this->validaDataMatriculaNoAnoLetivo(dataMatricula: $dataMatricula, aluno: $aluno, turma: $this->ref_cod_turma)) {
+                return false;
             }
 
-            $matricula = $this->addMatricula(
-                escola: $this->ref_cod_escola,
-                curso: $this->ref_cod_curso,
-                serie: $this->ref_cod_serie,
-                aluno: $dadosDaMatricula['ref_cod_aluno'],
-                ano: $this->ano,
-                dataMatricula: $dataMatricula
-            );
+            if ($validarCamposEducacenso && !$this->availableTimeService()->isAvailable(studentId: $aluno, schoolClassId: $this->ref_cod_turma)) {
+                $this->mensagem = 'O aluno já está matriculado em uma turma com esse horário.';
 
-            $this->addEnturmacao(matricula: $matricula, turma: $this->ref_cod_turma, sequencial: $enturmar['sequencial'], ativo: $enturmar['ativo'], data: $dataMatricula);
+                return false;
+            }
+
+            $alunos[] = ['aluno' => $aluno, 'enturmacao' => $enturmar];
         }
 
-        if (!is_null(value: $mensagemErro)) {
-            $this->mensagem = $mensagemErro;
+        // Grava tudo ou nada: um erro no meio desfaz as matrículas e enturmações já criadas.
+        DB::transaction(callback: function () use ($alunos, $dataMatricula) {
+            foreach ($alunos as ['aluno' => $aluno, 'enturmacao' => $enturmar]) {
+                $matricula = $this->addMatricula(
+                    escola: $this->ref_cod_escola,
+                    curso: $this->ref_cod_curso,
+                    serie: $this->ref_cod_serie,
+                    aluno: $aluno,
+                    ano: $this->ano,
+                    dataMatricula: $dataMatricula
+                );
 
-            return false;
-        }
+                $this->addEnturmacao(matricula: $matricula, turma: $this->ref_cod_turma, sequencial: $enturmar['sequencial'], ativo: $enturmar['ativo'], data: $dataMatricula);
+            }
+        });
 
         throw new HttpResponseException(
             response: new RedirectResponse(
@@ -382,14 +386,35 @@ return new class extends clsCadastro
 
     public function Novo()
     {
-        if (blank(value: trim(string: (string) $this->data_matricula))) {
-            $this->mensagem = 'O campo Data da Matrícula é obrigatório.';
-
+        if (!$this->validaFormatoDataMatricula()) {
             return false;
         }
 
+        return $this->emTransacao(callback: fn () => $this->novaMatricula());
+    }
+
+    /**
+     * Executa o cadastro dentro de uma transação. O próprio cadastro confirma
+     * a transação antes de redirecionar no sucesso; qualquer outra saída
+     * (recusa ou erro) desfaz o que ficou pendente.
+     */
+    private function emTransacao(callable $callback)
+    {
+        $nivel = DB::transactionLevel();
+
         DB::beginTransaction();
 
+        try {
+            return $callback();
+        } finally {
+            while (DB::transactionLevel() > $nivel) {
+                DB::rollBack();
+            }
+        }
+    }
+
+    private function novaMatricula()
+    {
         $dependencia = $this->dependencia == 'on';
 
         if ($this->bloqueiaNovaMatricula()) {
@@ -674,44 +699,7 @@ return new class extends clsCadastro
                 observacoes: $this->observacoes
             );
 
-            $dataMatriculaObj = new DateTime(datetime: $this->data_matricula);
-            $dataTransferencia = $obj->pegaDataDeTransferencia(cod_aluno: $this->ref_cod_aluno, ano: $this->ano);
-            $dataAnoLetivoInicio = $obj->pegaDataAnoLetivoInicio(cod_turma: $this->ref_cod_turma);
-            $dataAnoLetivoTermino = $obj->pegaDataAnoLetivoFim(cod_turma: $this->ref_cod_turma);
-
-            /** @var LegacyInstitution $instituicao */
-            $instituicao = app(abstract: LegacyInstitution::class);
-
-            if (empty($dataAnoLetivoTermino)) {
-                $this->mensagem = 'Não está definida a data de término do ano letivo.';
-
-                return false;
-            }
-
-            if ($dataTransferencia && $dataMatriculaObj <= $dataTransferencia) {
-                $this->mensagem = sprintf(
-                    'Não é possível matricular o aluno. O mesmo possui enturmação com data de saída anterior à data informada. Favor alterar a data de matrícula para ser superior a %s.',
-                    $dataTransferencia->format(format: 'd/m/Y')
-                );
-
-                return false;
-            } elseif ($dataMatriculaObj < $dataAnoLetivoInicio) {
-                if (!$instituicao->allowRegistrationOutAcademicYear) {
-                    $this->mensagem = sprintf(
-                        'A data de matrícula precisa ser igual ou maior que a data de início do ano letivo da escola ou turma (%s).',
-                        $dataAnoLetivoInicio->format(format: 'd/m/Y')
-                    );
-
-                    return false;
-                }
-            }
-
-            if ($dataMatriculaObj > $dataAnoLetivoTermino) {
-                $this->mensagem = sprintf(
-                    'A data de matrícula precisa ser igual ou menor que a data fim do ano letivo da escola ou turma (%s).',
-                    $dataAnoLetivoTermino->format(format: 'd/m/Y')
-                );
-
+            if (!$this->validaDataMatriculaNoAnoLetivo(dataMatricula: $this->data_matricula, aluno: $this->ref_cod_aluno, turma: $this->ref_cod_turma)) {
                 return false;
             }
 
@@ -893,6 +881,82 @@ return new class extends clsCadastro
     private function validaAlunoAtivo(): bool
     {
         return LegacyStudent::where('cod_aluno', $this->ref_cod_aluno)->active()->exists();
+    }
+
+    /**
+     * Confere se a data informada é um dd/mm/aaaa existente. Quando não é,
+     * deixa a mensagem de recusa e devolve falso.
+     */
+    private function validaFormatoDataMatricula(): bool
+    {
+        if (blank(value: trim(string: (string) $this->data_matricula))) {
+            $this->mensagem = 'O campo Data da Matrícula é obrigatório.';
+
+            return false;
+        }
+
+        // A data segue para consultas SQL montadas por concatenação, então só passa se for exatamente dd/mm/aaaa.
+        $data = DateTime::createFromFormat(format: '!d/m/Y', datetime: $this->data_matricula);
+
+        if (!$data || $data->format(format: 'd/m/Y') !== $this->data_matricula) {
+            $this->mensagem = 'Informe uma data da matrícula válida.';
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Regras de data da matrícula usadas na nova matrícula e na cópia de
+     * enturmações: saída anterior do aluno e início e fim do ano letivo da
+     * escola ou turma. Recebe a data no formato do banco (aaaa-mm-dd).
+     */
+    private function validaDataMatriculaNoAnoLetivo(string $dataMatricula, $aluno, $turma): bool
+    {
+        $matricula = new clsPmieducarMatricula;
+        $dataMatriculaObj = new DateTime(datetime: $dataMatricula);
+        $dataTransferencia = $matricula->pegaDataDeTransferencia(cod_aluno: $aluno, ano: $this->ano);
+        $dataAnoLetivoInicio = $matricula->pegaDataAnoLetivoInicio(cod_turma: $turma);
+        $dataAnoLetivoTermino = $matricula->pegaDataAnoLetivoFim(cod_turma: $turma);
+
+        /** @var LegacyInstitution $instituicao */
+        $instituicao = app(abstract: LegacyInstitution::class);
+
+        if (empty($dataAnoLetivoTermino)) {
+            $this->mensagem = 'Não está definida a data de término do ano letivo.';
+
+            return false;
+        }
+
+        if ($dataTransferencia && $dataMatriculaObj <= $dataTransferencia) {
+            $this->mensagem = sprintf(
+                'Não é possível matricular o aluno. O mesmo possui enturmação com data de saída anterior à data informada. Favor alterar a data de matrícula para ser superior a %s.',
+                $dataTransferencia->format(format: 'd/m/Y')
+            );
+
+            return false;
+        } elseif ($dataMatriculaObj < $dataAnoLetivoInicio) {
+            if (!$instituicao->allowRegistrationOutAcademicYear) {
+                $this->mensagem = sprintf(
+                    'A data de matrícula precisa ser igual ou maior que a data de início do ano letivo da escola ou turma (%s).',
+                    $dataAnoLetivoInicio->format(format: 'd/m/Y')
+                );
+
+                return false;
+            }
+        }
+
+        if ($dataMatriculaObj > $dataAnoLetivoTermino) {
+            $this->mensagem = sprintf(
+                'A data de matrícula precisa ser igual ou menor que a data fim do ano letivo da escola ou turma (%s).',
+                $dataAnoLetivoTermino->format(format: 'd/m/Y')
+            );
+
+            return false;
+        }
+
+        return true;
     }
 
     private function validaPeriodoDeMatriculasPelaDataFechamento(): bool

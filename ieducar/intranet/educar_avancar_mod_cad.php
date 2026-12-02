@@ -49,7 +49,7 @@ return new class extends clsCadastro
         $this->inputsHelper()->dynamic(helperNames: ['instituicao', 'escola', 'curso', 'serie']);
         $this->inputsHelper()->dynamic(helperNames: 'turma', inputOptions: ['label' => 'Selecione a turma do ano anterior', 'required' => false]);
         $this->inputsHelper()->dynamic(helperNames: 'anoLetivo', inputOptions: ['label' => 'Ano destino'], helperOptions: $anoLetivoHelperOptions);
-        $this->inputsHelper()->date(attrName: 'data_matricula', inputOptions: ['label' => 'Data da matricula', 'placeholder' => 'dd/mm/yyyy']);
+        $this->inputsHelper()->date(attrName: 'data_matricula', inputOptions: ['label' => 'Data da matricula', 'placeholder' => 'dd/mm/aaaa']);
         Portabilis_View_Helper_Application::loadJavascript(viewInstance: $this, files: [
             $this->permitir_cursando ? '' : '/vendor/legacy/Cadastro/Assets/Javascripts/RematriculaAutomatica.js',
             '/vendor/legacy/Cadastro/Assets/Javascripts/RematriculaAutomaticaModal.js',
@@ -78,6 +78,21 @@ return new class extends clsCadastro
 
         if ($anoLetivos->isEmpty()) {
             Session::now('notice', "Nenhum aluno letivo aberto para {$anoLetivo}.");
+
+            return false;
+        }
+
+        if (blank(value: trim(string: (string) $this->data_matricula))) {
+            Session::now('notice', 'O campo Data da Matrícula é obrigatório.');
+
+            return false;
+        }
+
+        // A data segue para o INSERT montado por concatenação em matricularAluno(), então só passa se for exatamente dd/mm/aaaa.
+        $dataMatricula = DateTime::createFromFormat(format: '!d/m/Y', datetime: $this->data_matricula);
+
+        if (!$dataMatricula || $dataMatricula->format(format: 'd/m/Y') !== $this->data_matricula) {
+            Session::now('notice', 'Informe uma data da matrícula válida.');
 
             return false;
         }

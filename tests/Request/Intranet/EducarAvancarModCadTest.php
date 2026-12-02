@@ -228,6 +228,24 @@ test('recusa a data anterior ao início do ano letivo, a não ser que a institui
     expect(($this->new)($approved)->data_matricula->format('Y-m-d'))->toBe('2030-01-15');
 });
 
+test('abre com a data da matrícula em branco', function () {
+    expect(LegacyFields::from($this->get($this->url)->assertOk()->getContent())['data_matricula'])->toBe('');
+});
+
+test('recusa a rematrícula sem uma data da matrícula válida, sem gravar nada', function (string $date, string $message) {
+    $approved = ($this->student)('Ana Alves', App_Model_MatriculaSituacao::APROVADO);
+
+    ($this->send)(['data_matricula' => $date])->assertOk()->assertSee($message);
+
+    expect(($this->new)($approved))->toBeNull();
+})->with([
+    'vazia' => ['', 'O campo Data da Matrícula é obrigatório.'],
+    'só espaços' => ['   ', 'O campo Data da Matrícula é obrigatório.'],
+    'texto' => ['abc', 'Informe uma data da matrícula válida.'],
+    'dia inexistente' => ['31/02/2030', 'Informe uma data da matrícula válida.'],
+    'com SQL' => ["10/02/2030'); --", 'Informe uma data da matrícula válida.'],
+]);
+
 test('volta para o início da escola quando o usuário só pode visualizar a rematrícula', function () {
     LegacyGeneralConfigurationFactory::new()->create(['ref_cod_instituicao' => $this->scenario->institution, 'active_on_ieducar' => true]);
 

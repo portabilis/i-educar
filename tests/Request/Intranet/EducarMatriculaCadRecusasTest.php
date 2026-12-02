@@ -77,19 +77,27 @@ beforeEach(function () {
     $this->registration = fn (array $attributes = []) => $this->scenario->registration($attributes + ['ref_cod_aluno' => $this->student]);
 });
 
-// A tela abre uma transação ao gravar e, nas recusas, devolve o formulário
-// sem desfazê-la; sem isto o teste seguinte ficaria esperando um bloqueio.
+// A tela abre uma transação ao gravar e precisa desfazê-la em toda recusa.
+// Se alguma ficar aberta, o teste falha; a limpeza só evita que o teste
+// seguinte fique esperando um bloqueio.
 afterEach(function () {
+    $level = DB::transactionLevel();
+
     while (DB::transactionLevel() > 1) {
         DB::rollBack();
     }
+
+    expect($level)->toBe(1, 'A tela deixou uma transação aberta.');
 });
 
-test('recusa a matrícula sem a data da matrícula', function (string $date) {
-    ($this->refused)('O campo Data da Matrícula é obrigatório.', ['data_matricula' => $date]);
+test('recusa a matrícula sem uma data da matrícula válida', function (string $date, string $message) {
+    ($this->refused)($message, ['data_matricula' => $date]);
 })->with([
-    'vazia' => '',
-    'só espaços' => '   ',
+    'vazia' => ['', 'O campo Data da Matrícula é obrigatório.'],
+    'só espaços' => ['   ', 'O campo Data da Matrícula é obrigatório.'],
+    'texto' => ['abc', 'Informe uma data da matrícula válida.'],
+    'dia inexistente' => ['31/02/2030', 'Informe uma data da matrícula válida.'],
+    'formato do banco' => ['2030-03-01', 'Informe uma data da matrícula válida.'],
 ]);
 
 test('recusa quando o curso não permite novas matrículas', function () {

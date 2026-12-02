@@ -33,12 +33,17 @@ beforeEach(function () {
     $this->registrations = fn () => LegacyRegistration::query()->where('ref_cod_aluno', $this->student->getKey())->orderBy('cod_matricula')->get();
 });
 
-// A tela abre uma transação ao gravar e, nas recusas, devolve o formulário
-// sem desfazê-la; sem isto o teste seguinte ficaria esperando um bloqueio.
+// A tela abre uma transação ao gravar e precisa desfazê-la em toda recusa.
+// Se alguma ficar aberta, o teste falha; a limpeza só evita que o teste
+// seguinte fique esperando um bloqueio.
 afterEach(function () {
+    $level = DB::transactionLevel();
+
     while (DB::transactionLevel() > 1) {
         DB::rollBack();
     }
+
+    expect($level)->toBe(1, 'A tela deixou uma transação aberta.');
 });
 
 test('abre o formulário com o nome do aluno e a data da matrícula em branco', function () {
