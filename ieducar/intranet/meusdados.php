@@ -173,6 +173,10 @@ return new class extends clsCadastro
             'label' => 'Desejo receber novidades do produto por e-mail',
             'value' => $this->receber_novidades,
         ]);
+
+        Portabilis_View_Helper_Application::loadJavascript($this, '/vendor/legacy/Cadastro/Assets/Javascripts/WebcamCapture.js');
+
+        Portabilis_View_Helper_Application::embedJavascript($this, "WebcamCapture.init('file');");
     }
 
     public function Novo()
