@@ -1487,3 +1487,76 @@ a.btn-detalhes {
   background: rgb(233, 240, 248) !important;
   cursor: not-allowed;
 }
+
+/*WEBCAM CAPTURE*/
+
+.btn-webcam {
+  padding: 8px 15px;
+  margin-left: 5px;
+  border-radius: 3px;
+  border: 0;
+  cursor: pointer;
+  vertical-align: top;
+  font-family: "Open Sans", sans-serif;
+  font-size: 14px;
+  font-weight: bold;
+  color: #FFF !important;
+}
+
+.btn-webcam.btn-webcam-danger {
+  background-color: #aa2e28 !important;
+}
+
+.webcam-ui-wrapper {
+  display: none;
+  margin-top: 15px;
+  clear: both;
+}
+
+.webcam-box {
+  padding: 15px;
+  border: 1px solid #cddce6;
+  border-radius: 3px;
+  display: inline-block;
+}
+
+.webcam-box select {
+  display: none;
+  margin-bottom: 10px;
+  width: 240px;
+}
+
+.webcam-box video {
+  width: 240px;
+  height: 320px;
+  border: 1px solid #47728f;
+  background: #000;
+  border-radius: 3px;
+  display: block;
+  object-fit: cover;
+}
+
+.webcam-box .btn-webcam-snap {
+  margin: 10px 0 0 0;
+  width: 100%;
+  padding: 10px;
+}
+
+.webcam-preview {
+  margin-top: 10px;
+  clear: both;
+  color: #47728f;
+}
+
+.webcam-preview img {
+  border: 2px solid #0ac336;
+  margin-top: 5px;
+  border-radius: 3px;
+  display: block;
+}
+
+.webcam-preview .btn-webcam-clear {
+  margin: 5px 0 0 0;
+  padding: 4px 10px;
+  font-size: 12px;
+}
