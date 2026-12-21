@@ -42,7 +42,7 @@
         "league/flysystem-ftp": "^3.0",
         "league/flysystem-sftp-v3": "^3.0",
         "maatwebsite/excel": "^4.0",
-        "predis/predis": "^2.3",
+        "predis/predis": "^3.8",
         "psr/simple-cache": "^3.0",
         "socialiteproviders/laravelpassport": "^4.3",
         "staudenmeir/laravel-adjacency-list": "^1.0",
