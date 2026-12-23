@@ -27,6 +27,26 @@ test('setar atributo que nao existe lanca excecao nao verificada', function () {
     $entity->foo = 'bar';
 });
 
+test('setar atributo nulo nao gera aviso de depreciacao', function () {
+    $avisos = [];
+    set_error_handler(function (int $nivel, string $mensagem) use (&$avisos) {
+        $avisos[] = $mensagem;
+
+        return true;
+    }, E_DEPRECATED);
+
+    try {
+        $entity = new CoreExt_EntityStub;
+        $entity->nome = 'fooBar';
+        $entity->nome = null;
+    } finally {
+        restore_error_handler();
+    }
+
+    $this->assertNull($entity->nome);
+    $this->assertSame([], $avisos);
+});
+
 test('atributo esta setado', function () {
     $entity = new CoreExt_EntityStub;
     $this->assertFalse(isset($entity->nome));
