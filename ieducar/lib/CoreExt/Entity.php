@@ -204,8 +204,9 @@ abstract class CoreExt_Entity implements CoreExt_Entity_Validatable
             );
         }
 
-        // Se for string vazia, o valor é NULL
-        if (trim($val) == '' && $val !== false) {
+        // Se for nulo ou string vazia, o valor é NULL. O nulo é testado antes
+        // do trim(), que não aceita mais null desde o PHP 8.1.
+        if ($val === null || (trim($val) == '' && $val !== false)) {
             $this->_data[$key] = null;
         } // Chama _getValue(), para fazer conversões que forem necessárias
         else {
